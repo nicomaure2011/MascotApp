@@ -1,0 +1,6 @@
+{
+  "name": "MascotApp",
+  "description": "App segura y privada para publicar mascotas perdidas, reportar avistamientos o resguardo en hogar temporal con cámara en vivo y chat privado sin exponer datos personales.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

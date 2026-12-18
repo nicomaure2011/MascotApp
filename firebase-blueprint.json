@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and privacy preferences isolated to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching request.auth.uid."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Private account display name from Google Account."
+        },
+        "publicAlias": {
+          "type": "string",
+          "description": "Privacy-preserving alias shown on public posts and private chats."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (PII, owner-only read)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL from Google Account."
+        },
+        "fuzzyLocationDefault": {
+          "type": "boolean",
+          "description": "Whether exact coordinates are obscured by default for privacy."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User-scoped blocklist entry hiding posts and chats from a blocked UID.",
+      "type": "object",
+      "properties": {
+        "blockedUid": {
+          "type": "string",
+          "description": "UID of the blocked user."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Optional short reason."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["blockedUid", "createdAt"]
+    },
+    "LostPetReport": {
+      "title": "LostPetReport",
+      "description": "Community lost pet report published by the pet owner without exposing public PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": {
+          "type": "string",
+          "description": "Privacy-safe public alias of publisher."
+        },
+        "petName": { "type": "string" },
+        "species": {
+          "type": "string",
+          "enum": ["PERRO", "GATO", "OTRO"]
+        },
+        "breedOrType": { "type": "string" },
+        "color": { "type": "string" },
+        "size": {
+          "type": "string",
+          "enum": ["PEQUENO", "MEDIANO", "GRANDE"]
+        },
+        "characteristics": { "type": "string" },
+        "observations": { "type": "string" },
+        "contactNote": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "province": { "type": "string" },
+        "department": { "type": "string" },
+        "locality": { "type": "string" },
+        "locationMode": {
+          "type": "string",
+          "enum": ["ZONE", "MAP", "BOTH"]
+        },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "radiusMeters": { "type": "integer" },
+        "hasMapPoint": { "type": "boolean" },
+        "locationApproximate": {
+          "type": "boolean",
+          "description": "True when coordinates were fuzzed (~400m) for address privacy."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["LOST", "FOUND"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "authorName",
+        "petName",
+        "species",
+        "color",
+        "size",
+        "characteristics",
+        "province",
+        "department",
+        "locality",
+        "locationMode",
+        "hasMapPoint",
+        "radiusMeters",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReportedSighting": {
+      "title": "ReportedSighting",
+      "description": "Community report of a seen or sheltered pet captured with the in-app camera.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": {
+          "type": "string",
+          "description": "Privacy-safe public alias of reporter."
+        },
+        "species": {
+          "type": "string",
+          "enum": ["PERRO", "GATO", "OTRO"]
+        },
+        "color": { "type": "string" },
+        "size": {
+          "type": "string",
+          "enum": ["PEQUENO", "MEDIANO", "GRANDE"]
+        },
+        "careStatus": {
+          "type": "string",
+          "enum": ["IN_STREET", "SHELTERED_AT_HOME"],
+          "description": "Whether the pet was only spotted on the street or is safely sheltered at the reporter's home."
+        },
+        "details": { "type": "string" },
+        "observations": { "type": "string" },
+        "contactNote": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "capturedWithAppCamera": { "type": "boolean" },
+        "capturedAtMillis": { "type": "integer" },
+        "province": { "type": "string" },
+        "department": { "type": "string" },
+        "locality": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationApproximate": {
+          "type": "boolean",
+          "description": "True when coordinates represent an approximate area to protect home privacy."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "RESOLVED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "authorName",
+        "species",
+        "color",
+        "size",
+        "details",
+        "photoBase64",
+        "capturedWithAppCamera",
+        "capturedAtMillis",
+        "latitude",
+        "longitude",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdoptionPetReport": {
+      "title": "AdoptionPetReport",
+      "description": "Responsible pet adoption post published without any personal contact fields; communication happens exclusively via PrivateChat.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": {
+          "type": "string",
+          "description": "Privacy-safe public alias of the caregiver."
+        },
+        "petName": { "type": "string" },
+        "species": {
+          "type": "string",
+          "enum": ["PERRO", "GATO", "OTRO"]
+        },
+        "situationDetails": {
+          "type": "string",
+          "description": "Detailed description of the pet's situation and responsible adoption conditions."
+        },
+        "photoBase64": { "type": "string" },
+        "province": { "type": "string" },
+        "department": { "type": "string" },
+        "locality": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["AVAILABLE", "ADOPTED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "authorName",
+        "species",
+        "situationDetails",
+        "province",
+        "department",
+        "locality",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateChat": {
+      "title": "PrivateChat",
+      "description": "Strictly private 1-to-1 conversation between a post author and an interested neighbor/owner/adopter.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "postType": {
+          "type": "string",
+          "enum": ["LOST_PET", "SIGHTING", "ADOPTION"]
+        },
+        "postTitle": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "requesterUid": { "type": "string" },
+        "participantUids": {
+          "type": "array",
+          "description": "Exact 2-element list [ownerUid, requesterUid]."
+        },
+        "ownerAlias": { "type": "string" },
+        "requesterAlias": { "type": "string" },
+        "careStatus": {
+          "type": "string",
+          "enum": ["LOST", "IN_STREET", "SHELTERED_AT_HOME", "ADOPTION"]
+        },
+        "lastMessagePreview": { "type": "string" },
+        "lastSenderUid": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "CLOSED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId",
+        "postType",
+        "postTitle",
+        "ownerUid",
+        "requesterUid",
+        "participantUids",
+        "ownerAlias",
+        "requesterAlias",
+        "careStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Immutable private message inside a PrivateChat thread with denormalized participantUids.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderAlias": { "type": "string" },
+        "participantUids": {
+          "type": "array",
+          "description": "Denormalized 2-element participant list from parent PrivateChat."
+        },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderUid", "senderAlias", "participantUids", "text", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "User-submitted moderation report for suspicious or inappropriate posts/chats.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetType": {
+          "type": "string",
+          "enum": ["LOST_PET", "SIGHTING", "ADOPTION", "CHAT"]
+        },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetId", "targetType", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and privacy preferences isolated by Firebase UID."
+    },
+    "/users/{userId}/blocked_users/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Private per-user blocklist."
+    },
+    "/lost_pets/{petId}": {
+      "schema": { "$ref": "#/entities/LostPetReport" },
+      "description": "Lost pet publications created by owners."
+    },
+    "/reported_sightings/{sightingId}": {
+      "schema": { "$ref": "#/entities/ReportedSighting" },
+      "description": "Sightings or sheltered pets captured with live in-app camera."
+    },
+    "/adoption_pets/{adoptionId}": {
+      "schema": { "$ref": "#/entities/AdoptionPetReport" },
+      "description": "Responsible pet adoption publications with zero exposed personal contact data."
+    },
+    "/private_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/PrivateChat" },
+      "description": "Private 1-to-1 conversations scoped exclusively to the two participantUids."
+    },
+    "/private_chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside private 1-to-1 conversations."
+    },
+    "/safety_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Safety/abuse reports readable only by the reporter."
+    }
+  }
+}

@@ -1,0 +1,438 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLatLng(lat, lng) {
+      return lat is number && lat >= -90.0 && lat <= 90.0 &&
+             lng is number && lng >= -180.0 && lng <= 180.0;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('publicAlias' in data) || (data.publicAlias is string && data.publicAlias.size() >= 1 && data.publicAlias.size() <= 40)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('fuzzyLocationDefault' in data) || data.fuzzyLocationDefault is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBlockedUser(data) {
+      return isValidId(data.blockedUid) &&
+             (!('reason' in data) || (data.reason is string && data.reason.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLostPet(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.petName is string && data.petName.size() >= 1 && data.petName.size() <= 40 &&
+             data.species in ['PERRO', 'GATO', 'OTRO'] &&
+             (!('breedOrType' in data) || (data.breedOrType is string && data.breedOrType.size() <= 60)) &&
+             data.color is string && data.color.size() >= 1 && data.color.size() <= 60 &&
+             data.size in ['PEQUENO', 'MEDIANO', 'GRANDE'] &&
+             data.characteristics is string && data.characteristics.size() >= 1 && data.characteristics.size() <= 300 &&
+             (!('observations' in data) || (data.observations is string && data.observations.size() <= 500)) &&
+             (!('contactNote' in data) || (data.contactNote is string && data.contactNote.size() <= 120)) &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 350000)) &&
+             data.province is string && data.province.size() >= 1 && data.province.size() <= 80 &&
+             data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+             data.locality is string && data.locality.size() >= 1 && data.locality.size() <= 80 &&
+             data.locationMode in ['ZONE', 'MAP', 'BOTH'] &&
+             ((!('latitude' in data) && !('longitude' in data)) || ('latitude' in data && 'longitude' in data && isValidLatLng(data.latitude, data.longitude))) &&
+             data.radiusMeters is int && data.radiusMeters >= 100 && data.radiusMeters <= 50000 &&
+             data.hasMapPoint is bool &&
+             (!('locationApproximate' in data) || data.locationApproximate is bool) &&
+             data.status in ['LOST', 'FOUND'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReportedSighting(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.species in ['PERRO', 'GATO', 'OTRO'] &&
+             data.color is string && data.color.size() >= 1 && data.color.size() <= 60 &&
+             data.size in ['PEQUENO', 'MEDIANO', 'GRANDE'] &&
+             (!('careStatus' in data) || data.careStatus in ['IN_STREET', 'SHELTERED_AT_HOME']) &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 300 &&
+             (!('observations' in data) || (data.observations is string && data.observations.size() <= 500)) &&
+             (!('contactNote' in data) || (data.contactNote is string && data.contactNote.size() <= 120)) &&
+             data.photoBase64 is string && data.photoBase64.size() >= 1 && data.photoBase64.size() <= 350000 &&
+             data.capturedWithAppCamera is bool && data.capturedWithAppCamera == true &&
+             data.capturedAtMillis is int && data.capturedAtMillis > 0 &&
+             (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
+             (!('department' in data) || (data.department is string && data.department.size() <= 80)) &&
+             (!('locality' in data) || (data.locality is string && data.locality.size() <= 80)) &&
+             isValidLatLng(data.latitude, data.longitude) &&
+             (!('locationApproximate' in data) || data.locationApproximate is bool) &&
+             data.status in ['OPEN', 'RESOLVED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdoptionPet(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('petName' in data) || (data.petName is string && data.petName.size() <= 40)) &&
+             data.species in ['PERRO', 'GATO', 'OTRO'] &&
+             data.situationDetails is string && data.situationDetails.size() >= 1 && data.situationDetails.size() <= 800 &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 350000)) &&
+             data.province is string && data.province.size() >= 1 && data.province.size() <= 80 &&
+             data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+             data.locality is string && data.locality.size() >= 1 && data.locality.size() <= 80 &&
+             data.status in ['AVAILABLE', 'ADOPTED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrivateChat(data) {
+      return isValidId(data.postId) &&
+             data.postType in ['LOST_PET', 'SIGHTING', 'ADOPTION'] &&
+             data.postTitle is string && data.postTitle.size() >= 1 && data.postTitle.size() <= 80 &&
+             isValidId(data.ownerUid) &&
+             isValidId(data.requesterUid) &&
+             data.ownerUid != data.requesterUid &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids.hasAll([data.ownerUid, data.requesterUid]) &&
+             data.ownerAlias is string && data.ownerAlias.size() >= 1 && data.ownerAlias.size() <= 40 &&
+             data.requesterAlias is string && data.requesterAlias.size() >= 1 && data.requesterAlias.size() <= 40 &&
+             data.careStatus in ['LOST', 'IN_STREET', 'SHELTERED_AT_HOME', 'ADOPTION'] &&
+             (!('lastMessagePreview' in data) || (data.lastMessagePreview is string && data.lastMessagePreview.size() <= 200)) &&
+             (!('lastSenderUid' in data) || (data.lastSenderUid is string && data.lastSenderUid.size() <= 128)) &&
+             data.status in ['ACTIVE', 'CLOSED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, chatId) {
+      return data.chatId == chatId &&
+             isValidId(data.senderUid) &&
+             data.senderAlias is string && data.senderAlias.size() >= 1 && data.senderAlias.size() <= 40 &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             (data.participantUids[0] is string) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSafetyReport(data) {
+      return isValidId(data.reporterUid) &&
+             isValidId(data.targetId) &&
+             data.targetType in ['LOST_PET', 'SIGHTING', 'ADOPTION', 'CHAT'] &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Private User Profiles & Preferences (PII isolated strictly to owner)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'publicAlias', 'email', 'photoUrl',
+                         'fuzzyLocationDefault', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'publicAlias', 'email', 'photoUrl',
+                         'fuzzyLocationDefault', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /blocked_users/{blockedUid} {
+        allow get, list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(blockedUid) &&
+                         request.auth.uid == userId &&
+                         blockedUid != userId &&
+                         incoming().blockedUid == blockedUid &&
+                         incoming().keys().hasAll(['blockedUid', 'createdAt']) &&
+                         incoming().keys().hasOnly(['blockedUid', 'reason', 'createdAt']) &&
+                         isValidBlockedUser(incoming());
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(blockedUid) && request.auth.uid == userId;
+      }
+    }
+
+    // Lost Pet Publications ("Perdi mi mascota")
+    match /lost_pets/{petId} {
+      allow get: if isSignedIn() &&
+                    isValidId(petId) &&
+                    (existing().userId == request.auth.uid || existing().status in ['LOST', 'FOUND']);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.status == 'LOST');
+
+      allow create: if isSignedIn() &&
+                       isValidId(petId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'LOST' &&
+                       incoming().keys().hasAll([
+                         'userId', 'authorName', 'petName', 'species', 'color', 'size',
+                         'characteristics', 'province', 'department', 'locality',
+                         'locationMode', 'hasMapPoint', 'radiusMeters', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'authorName', 'petName', 'species', 'breedOrType',
+                         'color', 'size', 'characteristics', 'observations', 'contactNote',
+                         'photoBase64', 'province', 'department', 'locality',
+                         'locationMode', 'latitude', 'longitude', 'radiusMeters',
+                         'hasMapPoint', 'locationApproximate', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLostPet(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(petId) &&
+                       existing().userId == request.auth.uid &&
+                       existing().status == 'LOST' &&
+                       isValidLostPet(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (incoming().status == 'FOUND' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (incoming().status == 'LOST' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'authorName', 'petName', 'species', 'breedOrType', 'color', 'size',
+                            'characteristics', 'observations', 'contactNote', 'photoBase64',
+                            'province', 'department', 'locality', 'locationMode',
+                            'latitude', 'longitude', 'radiusMeters', 'hasMapPoint',
+                            'locationApproximate', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(petId) && existing().userId == request.auth.uid;
+    }
+
+    // Reported Sightings & Sheltered Pets ("Mascotas Reportadas" - in-app camera required)
+    match /reported_sightings/{sightingId} {
+      allow get: if isSignedIn() &&
+                    isValidId(sightingId) &&
+                    (existing().userId == request.auth.uid || existing().status in ['OPEN', 'RESOLVED']);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.status == 'OPEN');
+
+      allow create: if isSignedIn() &&
+                       isValidId(sightingId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().capturedWithAppCamera == true &&
+                       incoming().keys().hasAll([
+                         'userId', 'authorName', 'species', 'color', 'size', 'details',
+                         'photoBase64', 'capturedWithAppCamera', 'capturedAtMillis',
+                         'latitude', 'longitude', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'authorName', 'species', 'color', 'size', 'careStatus',
+                         'details', 'observations', 'contactNote', 'photoBase64',
+                         'capturedWithAppCamera', 'capturedAtMillis', 'province', 'department',
+                         'locality', 'latitude', 'longitude', 'locationApproximate',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidReportedSighting(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(sightingId) &&
+                       existing().userId == request.auth.uid &&
+                       existing().status == 'OPEN' &&
+                       isValidReportedSighting(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().capturedWithAppCamera == existing().capturedWithAppCamera &&
+                       incoming().capturedAtMillis == existing().capturedAtMillis &&
+                       incoming().photoBase64 == existing().photoBase64 &&
+                       (
+                         (incoming().status == 'RESOLVED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (incoming().status == 'OPEN' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'careStatus', 'details', 'observations', 'contactNote', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(sightingId) && existing().userId == request.auth.uid;
+    }
+
+    // Responsible Adoption Publications ("En adopcion" - zero public PII / contact fields)
+    match /adoption_pets/{adoptionId} {
+      allow get: if isSignedIn() &&
+                    isValidId(adoptionId) &&
+                    (existing().userId == request.auth.uid || existing().status in ['AVAILABLE', 'ADOPTED']);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.status == 'AVAILABLE');
+
+      allow create: if isSignedIn() &&
+                       isValidId(adoptionId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'AVAILABLE' &&
+                       incoming().keys().hasAll([
+                         'userId', 'authorName', 'species', 'situationDetails',
+                         'province', 'department', 'locality', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'authorName', 'petName', 'species', 'situationDetails',
+                         'photoBase64', 'province', 'department', 'locality',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAdoptionPet(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(adoptionId) &&
+                       existing().userId == request.auth.uid &&
+                       existing().status == 'AVAILABLE' &&
+                       isValidAdoptionPet(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (incoming().status == 'ADOPTED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (incoming().status == 'AVAILABLE' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'authorName', 'petName', 'species', 'situationDetails',
+                            'photoBase64', 'province', 'department', 'locality', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(adoptionId) && existing().userId == request.auth.uid;
+    }
+
+    // Strictly Private 1-to-1 Chats (No PII exposed publicly; participantUids enforced everywhere)
+    match /private_chats/{chatId} {
+      allow get: if isSignedIn() &&
+                    isValidId(chatId) &&
+                    resource != null &&
+                    request.auth.uid in existing().participantUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       incoming().requesterUid == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll([
+                         'postId', 'postType', 'postTitle', 'ownerUid', 'requesterUid',
+                         'participantUids', 'ownerAlias', 'requesterAlias', 'careStatus',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'postId', 'postType', 'postTitle', 'ownerUid', 'requesterUid',
+                         'participantUids', 'ownerAlias', 'requesterAlias', 'careStatus',
+                         'lastMessagePreview', 'lastSenderUid', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPrivateChat(incoming()) &&
+                       (
+                         (incoming().postType == 'LOST_PET' &&
+                          get(/databases/$(database)/documents/lost_pets/$(incoming().postId)).data.userId == incoming().ownerUid) ||
+                         (incoming().postType == 'SIGHTING' &&
+                          get(/databases/$(database)/documents/reported_sightings/$(incoming().postId)).data.userId == incoming().ownerUid) ||
+                         (incoming().postType == 'ADOPTION' &&
+                          get(/databases/$(database)/documents/adoption_pets/$(incoming().postId)).data.userId == incoming().ownerUid)
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in existing().participantUids &&
+                       isValidPrivateChat(incoming()) &&
+                       incoming().postId == existing().postId &&
+                       incoming().postType == existing().postType &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().requesterUid == existing().requesterUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'lastMessagePreview', 'lastSenderUid', 'status', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in existing().participantUids;
+
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() &&
+                            request.auth.uid in resource.data.participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().keys().hasAll([
+                           'chatId', 'senderUid', 'senderAlias', 'participantUids', 'text', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'chatId', 'senderUid', 'senderAlias', 'participantUids', 'text', 'createdAt'
+                         ]) &&
+                         isValidChatMessage(incoming(), chatId) &&
+                         get(/databases/$(database)/documents/private_chats/$(chatId)).data.status == 'ACTIVE' &&
+                         get(/databases/$(database)/documents/private_chats/$(chatId)).data.participantUids.size() == 2 &&
+                         get(/databases/$(database)/documents/private_chats/$(chatId)).data.participantUids.hasAll(incoming().participantUids);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         (existing().senderUid == request.auth.uid || request.auth.uid in existing().participantUids);
+      }
+    }
+
+    // Safety / Moderation Reports (Write & view own reports only)
+    match /safety_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.reporterUid == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().keys().hasAll(['reporterUid', 'targetId', 'targetType', 'reason', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterUid', 'targetId', 'targetType', 'reason', 'createdAt']) &&
+                       isValidSafetyReport(incoming());
+    }
+  }
+}

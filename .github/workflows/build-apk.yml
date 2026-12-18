@@ -2,7 +2,6 @@ name: Generar MascotApp APK
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -28,7 +27,7 @@ jobs:
             SDKMANAGER="$(command -v sdkmanager)"
           fi
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
+          (yes || true) | "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
       - name: Preparar keystore y variables
         run: |

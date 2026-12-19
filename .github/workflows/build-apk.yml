@@ -19,6 +19,12 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Restaurar o guardar firma persistente del APK
+        uses: actions/cache@v5
+        with:
+          path: debug.keystore
+          key: mascotapp-debug-keystore-v1
+
       - name: Configurar Android SDK 36.1 y licencias
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -48,15 +54,17 @@ jobs:
                   raw = base64.b64decode(cleaned, validate=True)
                   with open("debug.keystore", "wb") as f:
                       f.write(raw)
-                  print(f"debug.keystore cargado desde GitHub Secret ({len(raw)} bytes).")
+                  print(f"debug.keystore cargado desde GitHub Secret permanente ({len(raw)} bytes).")
               except Exception:
-                  print("::warning::DEBUG_KEYSTORE_BASE64 no era valido; se generara una clave debug nueva automaticamente para no frenar la compilacion.")
+                  print("::warning::DEBUG_KEYSTORE_BASE64 no era valido; se usara la clave en cache o se generara una.")
           elif os.path.exists("debug.keystore.base64"):
               with open("debug.keystore.base64", "r", encoding="utf-8-sig") as f:
                   cleaned = re.sub(r"\s+", "", f.read())
               with open("debug.keystore", "wb") as f:
                   f.write(base64.b64decode(cleaned))
               print("debug.keystore cargado desde el repositorio.")
+          elif os.path.exists("debug.keystore"):
+              print("Reutilizando debug.keystore guardado en cache de GitHub (misma firma y mismo SHA-1).")
 
           gs_secret = os.environ.get("GOOGLE_SERVICES_JSON", "")
           if gs_secret:
@@ -74,11 +82,12 @@ jobs:
           EOF
 
           if [ -f debug.keystore ] && ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
-            echo "::warning::La clave recibida no abrio con la configuracion debug; se generara una nueva automaticamente."
+            echo "::warning::La clave recibida no abrio con la configuracion debug; se generara una nueva."
             rm -f debug.keystore
           fi
 
           if [ ! -f debug.keystore ]; then
+            echo "Generando clave debug nueva (se guardara automaticamente en cache para reutilizarla en proximas actualizaciones)."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -90,7 +99,7 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          echo "=== Huella SHA-1 del APK (solo necesaria si Google Sign-In pide agregarla en Firebase) ==="
+          echo "=== Huella SHA-1 del APK ==="
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
           if [ ! -f .env ] && [ -f .env.example ]; then

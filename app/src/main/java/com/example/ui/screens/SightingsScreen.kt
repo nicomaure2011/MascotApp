@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.FilterList
@@ -59,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -103,6 +106,8 @@ fun SightingsScreen(
         onFiltersChange { it.copy(nearMeOnly = true) }
       }
     }
+
+  val isEmptyListState = !showMap && state is UiState.Success && state.data.isEmpty()
 
   Box(
     modifier = modifier.fillMaxSize(),
@@ -330,7 +335,11 @@ fun SightingsScreen(
             )
           } else if (state.data.isEmpty()) {
             Column(
-              modifier = Modifier.fillMaxSize().padding(24.dp),
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .verticalScroll(rememberScrollState())
+                  .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 32.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.Center,
             ) {
@@ -338,24 +347,26 @@ fun SightingsScreen(
                 painter = painterResource(id = R.drawable.img_empty_pet_search),
                 contentDescription = "Sin avistamientos",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(170.dp).clip(MaterialTheme.shapes.large),
+                modifier = Modifier.size(160.dp).clip(MaterialTheme.shapes.large),
               )
               Spacer(modifier = Modifier.height(14.dp))
               Text(
                 text = "Aún no hay mascotas reportadas aquí",
                 style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
               )
               Spacer(modifier = Modifier.height(6.dp))
               Text(
                 text = "Si viste o resguardaste una mascota en tu casa, tómale una foto en vivo para ayudar a su familia.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
               )
-              Spacer(modifier = Modifier.height(14.dp))
+              Spacer(modifier = Modifier.height(16.dp))
               Button(
                 onClick = onOpenCreateSighting,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("empty_create_sighting_button"),
               ) {
                 Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
@@ -381,14 +392,16 @@ fun SightingsScreen(
       }
     }
 
-    ExtendedFloatingActionButton(
-      onClick = onOpenCreateSighting,
-      icon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
-      text = { Text("Reportar / Resguardar") },
-      containerColor = MaterialTheme.colorScheme.secondary,
-      contentColor = MaterialTheme.colorScheme.onSecondary,
-      modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("fab_create_sighting"),
-    )
+    if (!isEmptyListState) {
+      ExtendedFloatingActionButton(
+        onClick = onOpenCreateSighting,
+        icon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
+        text = { Text("Reportar / Resguardar") },
+        containerColor = MaterialTheme.colorScheme.secondary,
+        contentColor = MaterialTheme.colorScheme.onSecondary,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("fab_create_sighting"),
+      )
+    }
   }
 
   selectedSighting?.let { item ->

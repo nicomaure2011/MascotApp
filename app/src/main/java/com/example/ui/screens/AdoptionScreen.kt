@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -87,6 +88,7 @@ fun AdoptionScreen(
 ) {
   var showFilters by remember { mutableStateOf(false) }
   var selectedAdoption by remember { mutableStateOf<AdoptionPetReport?>(null) }
+  val isEmptyListState = state is UiState.Success && state.data.isEmpty()
 
   Box(
     modifier = modifier.fillMaxSize(),
@@ -225,7 +227,11 @@ fun AdoptionScreen(
         is UiState.Success -> {
           if (state.data.isEmpty()) {
             Column(
-              modifier = Modifier.fillMaxSize().padding(24.dp),
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .verticalScroll(rememberScrollState())
+                  .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 32.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.Center,
             ) {
@@ -239,17 +245,19 @@ fun AdoptionScreen(
               Text(
                 text = "No hay mascotas en adopción con esos filtros",
                 style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
               )
               Spacer(modifier = Modifier.height(6.dp))
               Text(
                 text = "Si tienes una mascota para dar en adopción responsable, publica su historia aquí.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
               )
-              Spacer(modifier = Modifier.height(14.dp))
+              Spacer(modifier = Modifier.height(16.dp))
               Button(
                 onClick = onOpenCreateAdoption,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("empty_create_adoption_button"),
               ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -274,18 +282,20 @@ fun AdoptionScreen(
       }
     }
 
-    ExtendedFloatingActionButton(
-      onClick = onOpenCreateAdoption,
-      icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-      text = { Text("Publicar adopción", maxLines = 1) },
-      containerColor = MaterialTheme.colorScheme.primary,
-      contentColor = MaterialTheme.colorScheme.onPrimary,
-      modifier =
-        Modifier
-          .align(Alignment.BottomEnd)
-          .padding(16.dp)
-          .testTag("fab_create_adoption"),
-    )
+    if (!isEmptyListState) {
+      ExtendedFloatingActionButton(
+        onClick = onOpenCreateAdoption,
+        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+        text = { Text("Publicar adopción", maxLines = 1) },
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier =
+          Modifier
+            .align(Alignment.BottomEnd)
+            .padding(16.dp)
+            .testTag("fab_create_adoption"),
+      )
+    }
   }
 
   selectedAdoption?.let { adoption ->

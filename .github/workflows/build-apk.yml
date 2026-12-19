@@ -29,11 +29,37 @@ jobs:
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
           (yes || true) | "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
-      - name: Preparar keystore y variables
+      - name: Preparar keystore, Firebase y variables
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Usando debug.keystore desde GitHub Secret."
+            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Usando debug.keystore.base64 del repositorio."
+            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            echo "::warning::No se encontro DEBUG_KEYSTORE_BASE64. Generando una clave debug temporal (Google Sign-In requiere el secret DEBUG_KEYSTORE_BASE64 para coincidir con el SHA-1 de Firebase)."
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
+
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Usando app/google-services.json desde GitHub Secret."
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::Falta app/google-services.json. Agrega el secret GOOGLE_SERVICES_JSON en GitHub para que funcionen Firebase y el inicio de sesion con Google en el APK."
+          fi
+
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi

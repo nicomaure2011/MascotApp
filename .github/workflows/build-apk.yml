@@ -34,14 +34,51 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "Usando debug.keystore desde GitHub Secret."
-            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > debug.keystore
-          elif [ -f debug.keystore.base64 ]; then
-            echo "Usando debug.keystore.base64 del repositorio."
-            tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            echo "::warning::No se encontro DEBUG_KEYSTORE_BASE64. Generando una clave debug temporal (Google Sign-In requiere el secret DEBUG_KEYSTORE_BASE64 para coincidir con el SHA-1 de Firebase)."
+          python3 - <<'EOF'
+          import base64, json, os, re, sys
+
+          ks_secret = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
+          if ks_secret:
+              cleaned = ks_secret.replace("\ufeff", "").strip().strip('"').strip("'")
+              cleaned = re.sub(r"[\s\u00a0]+", "", cleaned)
+              cleaned = cleaned.replace("-", "+").replace("_", "/")
+              if len(cleaned) % 4:
+                  cleaned += "=" * (4 - (len(cleaned) % 4))
+              try:
+                  raw = base64.b64decode(cleaned, validate=True)
+                  with open("debug.keystore", "wb") as f:
+                      f.write(raw)
+                  print(f"debug.keystore cargado desde GitHub Secret ({len(raw)} bytes).")
+              except Exception:
+                  print("::warning::DEBUG_KEYSTORE_BASE64 no era valido; se generara una clave debug nueva automaticamente para no frenar la compilacion.")
+          elif os.path.exists("debug.keystore.base64"):
+              with open("debug.keystore.base64", "r", encoding="utf-8-sig") as f:
+                  cleaned = re.sub(r"\s+", "", f.read())
+              with open("debug.keystore", "wb") as f:
+                  f.write(base64.b64decode(cleaned))
+              print("debug.keystore cargado desde el repositorio.")
+
+          gs_secret = os.environ.get("GOOGLE_SERVICES_JSON", "")
+          if gs_secret:
+              gs_clean = gs_secret.replace("\ufeff", "").strip()
+              try:
+                  json.loads(gs_clean)
+              except Exception as e:
+                  print(f"::error::GOOGLE_SERVICES_JSON no es un JSON valido: {e}")
+                  sys.exit(1)
+              with open("app/google-services.json", "w", encoding="utf-8") as f:
+                  f.write(gs_clean + "\n")
+              print("app/google-services.json cargado desde GitHub Secret.")
+          elif not os.path.exists("app/google-services.json"):
+              print("::warning::Falta app/google-services.json. Agrega el secret GOOGLE_SERVICES_JSON en GitHub para Firebase y Google Sign-In.")
+          EOF
+
+          if [ -f debug.keystore ] && ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
+            echo "::warning::La clave recibida no abrio con la configuracion debug; se generara una nueva automaticamente."
+            rm -f debug.keystore
+          fi
+
+          if [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -53,12 +90,8 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "Usando app/google-services.json desde GitHub Secret."
-            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          elif [ ! -f app/google-services.json ]; then
-            echo "::warning::Falta app/google-services.json. Agrega el secret GOOGLE_SERVICES_JSON en GitHub para que funcionen Firebase y el inicio de sesion con Google en el APK."
-          fi
+          echo "=== Huella SHA-1 del APK (solo necesaria si Google Sign-In pide agregarla en Firebase) ==="
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env

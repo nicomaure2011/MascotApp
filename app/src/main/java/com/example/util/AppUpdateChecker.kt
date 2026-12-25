@@ -14,10 +14,23 @@ data class AvailableUpdate(
   val downloadUrl: String,
 )
 
+sealed interface UpdateCheckResult {
+  data class UpdateAvailable(val update: AvailableUpdate) : UpdateCheckResult
+  data class UpToDate(val currentVersion: String, val latestVersion: String) : UpdateCheckResult
+  data object NoRepoConfigured : UpdateCheckResult
+  data class HttpError(val code: Int) : UpdateCheckResult
+  data class NetworkError(val detail: String) : UpdateCheckResult
+}
+
 object AppUpdateChecker {
-  suspend fun checkForUpdate(): AvailableUpdate? = withContext(Dispatchers.IO) {
+  suspend fun checkForUpdate(): AvailableUpdate? =
+    (checkForUpdateDetailed() as? UpdateCheckResult.UpdateAvailable)?.update
+
+  suspend fun checkForUpdateDetailed(): UpdateCheckResult = withContext(Dispatchers.IO) {
     val repo = BuildConfig.GITHUB_REPO.trim()
-    if (repo.isEmpty() || !repo.contains("/")) return@withContext null
+    if (repo.isEmpty() || !repo.contains("/")) {
+      return@withContext UpdateCheckResult.NoRepoConfigured
+    }
 
     var connection: HttpURLConnection? = null
     try {
@@ -25,18 +38,29 @@ object AppUpdateChecker {
       connection =
         (url.openConnection() as HttpURLConnection).apply {
           requestMethod = "GET"
+          instanceFollowRedirects = true
           connectTimeout = 7000
           readTimeout = 7000
           setRequestProperty("Accept", "application/vnd.github+json")
           setRequestProperty("User-Agent", "MascotApp/${BuildConfig.VERSION_NAME}")
         }
-      if (connection.responseCode !in 200..299) return@withContext null
+      val code = connection.responseCode
+      if (code !in 200..299) {
+        return@withContext UpdateCheckResult.HttpError(code)
+      }
 
       val bodyText = connection.inputStream.bufferedReader().use { it.readText() }
       val json = JSONObject(bodyText)
       val tagName = json.optString("tag_name").trim()
       val remoteVersionCode = parseVersionCode(tagName)
-      if (remoteVersionCode <= BuildConfig.VERSION_CODE) return@withContext null
+      val remoteVersionName = tagName.removePrefix("v").removePrefix("V").ifBlank { "1.0.$remoteVersionCode" }
+
+      if (remoteVersionCode <= BuildConfig.VERSION_CODE) {
+        return@withContext UpdateCheckResult.UpToDate(
+          currentVersion = BuildConfig.VERSION_NAME,
+          latestVersion = remoteVersionName,
+        )
+      }
 
       val htmlUrl = json.optString("html_url").trim()
       var apkUrl = ""
@@ -52,18 +76,21 @@ object AppUpdateChecker {
         }
       }
       val downloadUrl = apkUrl.ifEmpty { htmlUrl }
-      if (downloadUrl.isEmpty() || !downloadUrl.startsWith("https://")) return@withContext null
+      if (downloadUrl.isEmpty() || !downloadUrl.startsWith("https://")) {
+        return@withContext UpdateCheckResult.NetworkError("URL de descarga no disponible")
+      }
 
-      val versionName = tagName.removePrefix("v").ifBlank { "1.0.$remoteVersionCode" }
       val notes = json.optString("body").trim().take(400)
-      AvailableUpdate(
-        versionCode = remoteVersionCode,
-        versionName = versionName,
-        notes = notes,
-        downloadUrl = downloadUrl,
+      UpdateCheckResult.UpdateAvailable(
+        AvailableUpdate(
+          versionCode = remoteVersionCode,
+          versionName = remoteVersionName,
+          notes = notes,
+          downloadUrl = downloadUrl,
+        )
       )
-    } catch (_: Exception) {
-      null
+    } catch (e: Exception) {
+      UpdateCheckResult.NetworkError(e.localizedMessage ?: "Error de conexión")
     } finally {
       connection?.disconnect()
     }

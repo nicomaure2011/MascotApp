@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Streetview
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.model.AdoptionPetReport
 import com.example.data.model.AdoptionStatus
 import com.example.data.model.LostPetReport
@@ -81,6 +83,9 @@ fun MyPostsScreen(
   onMarkAdoptionAdopted: (String) -> Unit,
   onDeleteAdoption: (String) -> Unit,
   onDeleteAllMyDataAndSignOut: () -> Unit,
+  isCheckingUpdate: Boolean = false,
+  updateStatusMessage: String? = null,
+  onCheckForUpdates: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var aliasDraft by remember(currentAlias) { mutableStateOf(currentAlias) }
@@ -477,6 +482,68 @@ fun MyPostsScreen(
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+
+      item {
+        Spacer(modifier = Modifier.height(8.dp))
+        Card(
+          shape = MaterialTheme.shapes.large,
+          colors =
+            CardDefaults.cardColors(
+              containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = Icons.Rounded.SystemUpdate,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = "Versión y actualizaciones",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+            Text(
+              text = "Instalada: v${BuildConfig.VERSION_NAME} (compilación ${BuildConfig.VERSION_CODE})",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!updateStatusMessage.isNullOrBlank()) {
+              Text(
+                text = updateStatusMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            OutlinedButton(
+              onClick = onCheckForUpdates,
+              enabled = !isCheckingUpdate,
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_updates_button"),
+            ) {
+              if (isCheckingUpdate) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Buscando...")
+              } else {
+                Icon(
+                  Icons.Rounded.SystemUpdate,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Buscar actualizaciones")
               }
             }
           }

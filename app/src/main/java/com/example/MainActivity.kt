@@ -104,6 +104,7 @@ import com.example.ui.viewmodel.UiState
 import com.example.util.AppUpdateChecker
 import com.example.util.AvailableUpdate
 import com.example.util.ChatNotificationHelper
+import com.example.util.UpdateCheckResult
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -208,8 +209,65 @@ fun AppContent(
   onPendingChatConsumed: () -> Unit = {},
 ) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val lifecycleOwner = LocalLifecycleOwner.current
   var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
   var availableUpdate by remember { mutableStateOf<AvailableUpdate?>(null) }
+  var dismissedVersionCode by remember { mutableStateOf<Int?>(null) }
+  var lastCheckMs by remember { mutableStateOf(0L) }
+  var isCheckingUpdate by remember { mutableStateOf(false) }
+  var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+
+  fun runUpdateCheck(manual: Boolean) {
+    val now = System.currentTimeMillis()
+    if (!manual && now - lastCheckMs < 60_000L) return
+    if (isCheckingUpdate) return
+    lastCheckMs = now
+    if (manual) {
+      isCheckingUpdate = true
+      updateStatusMessage = null
+    }
+    scope.launch {
+      val result = AppUpdateChecker.checkForUpdateDetailed()
+      if (manual) isCheckingUpdate = false
+      when (result) {
+        is UpdateCheckResult.UpdateAvailable -> {
+          val update = result.update
+          if (manual || dismissedVersionCode != update.versionCode) {
+            availableUpdate = update
+            updateStatusMessage = null
+          }
+        }
+        is UpdateCheckResult.UpToDate -> {
+          if (manual) {
+            updateStatusMessage = "Ya tienes la última versión (v${result.currentVersion})."
+          }
+        }
+        is UpdateCheckResult.NoRepoConfigured -> {
+          if (manual) {
+            updateStatusMessage =
+              "Esta copia no tiene el repositorio de GitHub configurado. Instala el APK compilado por GitHub Actions."
+          }
+        }
+        is UpdateCheckResult.HttpError -> {
+          if (manual) {
+            updateStatusMessage =
+              when (result.code) {
+                404 ->
+                  "No se encontraron versiones publicadas o el repositorio de GitHub es privado (HTTP 404)."
+                403 -> "GitHub limitó temporalmente la consulta (HTTP 403). Intenta más tarde."
+                else -> "No se pudo consultar GitHub (HTTP ${result.code})."
+              }
+          }
+        }
+        is UpdateCheckResult.NetworkError -> {
+          if (manual) {
+            updateStatusMessage = "Error de conexión al buscar actualizaciones."
+          }
+        }
+      }
+    }
+  }
 
   DisposableEffect(Unit) {
     val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
@@ -217,8 +275,14 @@ fun AppContent(
     onDispose { Firebase.auth.removeAuthStateListener(listener) }
   }
 
-  LaunchedEffect(Unit) {
-    availableUpdate = AppUpdateChecker.checkForUpdate()
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_START) {
+        runUpdateCheck(manual = false)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   val user = currentUser
@@ -230,6 +294,9 @@ fun AppContent(
         user = user,
         pendingChatId = pendingChatId,
         onPendingChatConsumed = onPendingChatConsumed,
+        isCheckingUpdate = isCheckingUpdate,
+        updateStatusMessage = updateStatusMessage,
+        onCheckForUpdates = { runUpdateCheck(manual = true) },
       )
     }
   }
@@ -246,7 +313,10 @@ fun AppContent(
           // No browser available to open the download URL
         }
       },
-      onDismiss = { availableUpdate = null },
+      onDismiss = {
+        dismissedVersionCode = update.versionCode
+        availableUpdate = null
+      },
     )
   }
 }
@@ -256,6 +326,9 @@ private fun AuthenticatedMascotApp(
   user: FirebaseUser,
   pendingChatId: String?,
   onPendingChatConsumed: () -> Unit,
+  isCheckingUpdate: Boolean,
+  updateStatusMessage: String?,
+  onCheckForUpdates: () -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -639,6 +712,9 @@ private fun AuthenticatedMascotApp(
                     }
                   }
                 },
+                isCheckingUpdate = isCheckingUpdate,
+                updateStatusMessage = updateStatusMessage,
+                onCheckForUpdates = onCheckForUpdates,
               )
             }
 

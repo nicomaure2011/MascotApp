@@ -1,10 +1,16 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -58,7 +65,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -77,6 +87,7 @@ import com.example.data.model.ReportedSighting
 import com.example.data.remote.HuellasRepository
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.AdoptionScreen
 import com.example.ui.screens.CreateAdoptionPetScreen
 import com.example.ui.screens.CreateSightingScreen
@@ -90,6 +101,9 @@ import com.example.ui.screens.SightingsScreen
 import com.example.ui.theme.HuellasTheme
 import com.example.ui.viewmodel.HuellasViewModel
 import com.example.ui.viewmodel.UiState
+import com.example.util.AppUpdateChecker
+import com.example.util.AvailableUpdate
+import com.example.util.ChatNotificationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -159,20 +173,43 @@ private val TopDestinations =
   )
 
 class MainActivity : ComponentActivity() {
+  private var pendingChatId by mutableStateOf<String?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    ChatNotificationHelper.ensureChannel(this)
+    pendingChatId = intent?.getStringExtra(ChatNotificationHelper.EXTRA_OPEN_CHAT_ID)
     enableEdgeToEdge()
     setContent {
       HuellasTheme {
-        AppContent()
+        AppContent(
+          pendingChatId = pendingChatId,
+          onPendingChatConsumed = {
+            pendingChatId = null
+            intent?.removeExtra(ChatNotificationHelper.EXTRA_OPEN_CHAT_ID)
+          },
+        )
       }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    intent.getStringExtra(ChatNotificationHelper.EXTRA_OPEN_CHAT_ID)?.let { chatId ->
+      pendingChatId = chatId
     }
   }
 }
 
 @Composable
-fun AppContent() {
+fun AppContent(
+  pendingChatId: String? = null,
+  onPendingChatConsumed: () -> Unit = {},
+) {
+  val context = LocalContext.current
   var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  var availableUpdate by remember { mutableStateOf<AvailableUpdate?>(null) }
 
   DisposableEffect(Unit) {
     val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
@@ -180,18 +217,46 @@ fun AppContent() {
     onDispose { Firebase.auth.removeAuthStateListener(listener) }
   }
 
+  LaunchedEffect(Unit) {
+    availableUpdate = AppUpdateChecker.checkForUpdate()
+  }
+
   val user = currentUser
   if (user == null) {
     AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
   } else {
     key(user.uid) {
-      AuthenticatedMascotApp(user = user)
+      AuthenticatedMascotApp(
+        user = user,
+        pendingChatId = pendingChatId,
+        onPendingChatConsumed = onPendingChatConsumed,
+      )
     }
+  }
+
+  availableUpdate?.let { update ->
+    UpdateAvailableDialog(
+      update = update,
+      onUpdateNow = {
+        availableUpdate = null
+        try {
+          val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+          context.startActivity(openIntent)
+        } catch (_: Exception) {
+          // No browser available to open the download URL
+        }
+      },
+      onDismiss = { availableUpdate = null },
+    )
   }
 }
 
 @Composable
-private fun AuthenticatedMascotApp(user: FirebaseUser) {
+private fun AuthenticatedMascotApp(
+  user: FirebaseUser,
+  pendingChatId: String?,
+  onPendingChatConsumed: () -> Unit,
+) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -244,6 +309,55 @@ private fun AuthenticatedMascotApp(user: FirebaseUser) {
   val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
   val snackbarHostState = remember { SnackbarHostState() }
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var isAppInForeground by remember {
+    mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+  }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isAppInForeground = true
+        Lifecycle.Event.ON_STOP -> isAppInForeground = false
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  val notificationPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+  LaunchedEffect(Unit) {
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !ChatNotificationHelper.hasNotificationPermission(context)
+    ) {
+      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
+
+  val activeChatId =
+    if (currentRoute == ROUTE_CHAT_THREAD) navBackStackEntry?.arguments?.getString("chatId")
+    else null
+
+  LaunchedEffect(myChatsState, activeChatId, isAppInForeground) {
+    val chatsSuccess = myChatsState as? UiState.Success ?: return@LaunchedEffect
+    ChatNotificationHelper.processChatsSnapshot(
+      context = context,
+      chats = chatsSuccess.data,
+      currentUserId = user.uid,
+      activeChatId = activeChatId,
+      isAppInForeground = isAppInForeground,
+    )
+  }
+
+  LaunchedEffect(pendingChatId) {
+    val targetChatId = pendingChatId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    navController.navigate("chat/$targetChatId") { launchSingleTop = true }
+    onPendingChatConsumed()
+  }
 
   LaunchedEffect(snackbarMessage) {
     snackbarMessage?.let { msg ->
@@ -343,7 +457,10 @@ private fun AuthenticatedMascotApp(user: FirebaseUser) {
           }
         },
       ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
+        ) {
           NavHost(navController = navController, startDestination = ROUTE_HOME) {
             composable(ROUTE_HOME) {
               val lostCount = (activeLostPetsState as? UiState.Success)?.data?.size ?: 0

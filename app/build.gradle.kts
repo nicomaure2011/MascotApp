@@ -8,6 +8,13 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 1
+val ciVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "1.0"
+val ciGithubRepo =
+  ((project.findProperty("APP_GITHUB_REPO") as String?) ?: "")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,8 +23,9 @@ android {
     applicationId = "com.aistudio.huellas.kmpzqx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = ciVersionCode
+    versionName = ciVersionName
+    buildConfigField("String", "GITHUB_REPO", "\"$ciGithubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

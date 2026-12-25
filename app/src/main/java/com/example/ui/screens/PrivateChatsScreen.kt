@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +54,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -276,16 +277,20 @@ fun PrivateChatThreadScreen(
   val otherAlias = chat.otherPartyAlias(currentUserId)
   val isClosed = chat.statusEnum() == ChatStatus.CLOSED
 
-  LaunchedEffect(messagesState) {
-    val count = (messagesState as? UiState.Success)?.data?.size ?: 0
-    if (count > 0) {
-      listState.animateScrollToItem(count - 1)
+  var lastListHeightPx by remember { mutableStateOf(0) }
+  val messageCount = (messagesState as? UiState.Success)?.data?.size ?: 0
+
+  LaunchedEffect(messageCount, lastListHeightPx) {
+    if (messageCount > 0) {
+      listState.scrollToItem(messageCount - 1)
     }
   }
 
   Scaffold(
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       TopAppBar(
+        windowInsets = WindowInsets(0, 0, 0, 0),
         title = {
           Column {
             Text(
@@ -350,7 +355,7 @@ fun PrivateChatThreadScreen(
     },
   ) { innerPadding ->
     Box(
-      modifier = Modifier.fillMaxSize().padding(innerPadding).imePadding(),
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
       contentAlignment = Alignment.TopCenter,
     ) {
       Column(
@@ -379,7 +384,17 @@ fun PrivateChatThreadScreen(
         }
       }
 
-      Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+      Box(
+        modifier =
+          Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .onSizeChanged { size ->
+              if (size.height != lastListHeightPx) {
+                lastListHeightPx = size.height
+              }
+            }
+      ) {
         when (messagesState) {
           is UiState.Loading -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -477,41 +492,47 @@ fun PrivateChatThreadScreen(
           )
         }
       } else {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          tonalElevation = 2.dp,
+          modifier = Modifier.fillMaxWidth(),
         ) {
-          OutlinedTextField(
-            value = messageText,
-            onValueChange = { messageText = it.take(500) },
-            placeholder = { Text("Escribe un mensaje privado...") },
-            maxLines = 3,
-            modifier = Modifier.weight(1f).testTag("chat_message_input"),
-          )
-          FilledIconButton(
-            onClick = {
-              val draft = messageText.trim()
-              if (draft.isEmpty() || isSending) return@FilledIconButton
-              isSending = true
-              sendError = null
-              scope.launch {
-                val result = onSendMessage(draft)
-                isSending = false
-                if (result.isSuccess) {
-                  messageText = ""
-                } else {
-                  sendError = result.exceptionOrNull()?.localizedMessage ?: "No se pudo enviar."
-                }
-              }
-            },
-            enabled = !isSending && messageText.isNotBlank(),
-            modifier = Modifier.size(48.dp).testTag("send_chat_message_button"),
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            if (isSending) {
-              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Enviar mensaje")
+            OutlinedTextField(
+              value = messageText,
+              onValueChange = { messageText = it.take(500) },
+              placeholder = { Text("Escribe un mensaje privado...") },
+              maxLines = 4,
+              modifier = Modifier.weight(1f).testTag("chat_message_input"),
+            )
+            FilledIconButton(
+              onClick = {
+                val draft = messageText.trim()
+                if (draft.isEmpty() || isSending) return@FilledIconButton
+                isSending = true
+                sendError = null
+                scope.launch {
+                  val result = onSendMessage(draft)
+                  isSending = false
+                  if (result.isSuccess) {
+                    messageText = ""
+                  } else {
+                    sendError = result.exceptionOrNull()?.localizedMessage ?: "No se pudo enviar."
+                  }
+                }
+              },
+              enabled = !isSending && messageText.isNotBlank(),
+              modifier = Modifier.padding(bottom = 4.dp).size(48.dp).testTag("send_chat_message_button"),
+            ) {
+              if (isSending) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+              } else {
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Enviar mensaje")
+              }
             }
           }
         }
